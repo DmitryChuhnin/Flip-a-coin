@@ -2,6 +2,8 @@ import {
   closeUpParams,
   computeCameraParams,
   fitView,
+  TILT_DEG,
+  TRAY_MARGIN,
   type CameraParams,
   type Vec3,
 } from './camera';
@@ -24,8 +26,8 @@ export interface Shot {
 export const LAUNCH_SHOT_S = 0.35;
 /** Move from the flight view to the close-up on the landed body. */
 export const SETTLE_SHOT_S = 0.4;
-/** Share of the half-screen kept free around a flight. */
-export const FLIGHT_MARGIN = 0.08;
+/** Shares of the half-screen kept free around a flight. */
+export const FLIGHT_MARGINS = { bottom: TRAY_MARGIN, other: 0.08 } as const;
 
 export const wideView: View = computeCameraParams;
 
@@ -59,7 +61,7 @@ export function flightCorners(plan: Playable, hull: readonly Vec3[]): Vec3[] {
 
 /** View that keeps every point of one flight in frame; `corners` bound the whole flight. */
 export function flightView(corners: readonly Vec3[]): View {
-  return (aspect) => fitView(corners, aspect, FLIGHT_MARGIN);
+  return (aspect) => fitView(corners, aspect, TILT_DEG.flight, FLIGHT_MARGINS);
 }
 
 export function holdShot(view: View): Shot {
@@ -75,7 +77,7 @@ function shotProgress(shot: Shot, nowS: number): number {
   return shot.durationS > 0 ? easeOutCubic((nowS - shot.startS) / shot.durationS) : 1;
 }
 
-/** Blends two views: amount 0 is `from`, 1 is `to`. Both share the tilt, so the blend keeps it. */
+/** Blends two views: amount 0 is `from`, 1 is `to`. */
 export function blendViews(from: CameraParams, to: CameraParams, amount: number): CameraParams {
   const blend = (a: Vec3, b: Vec3): Vec3 => [
     a[0] + (b[0] - a[0]) * amount,

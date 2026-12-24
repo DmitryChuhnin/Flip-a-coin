@@ -86,19 +86,21 @@ narrows the number instead of printing it onto the untextured bevel.
 
 ## The camera holds a close-up at rest and a per-toss view in flight
 
-The camera keeps a 30° tilt and a 38° field of view in every view, so moving between two views
-blends position and look point and never rolls or tilts. At rest it frames the body from a fixed
-distance per unit of its reach (`closeUpParams`), where a portrait phone shows the coin across
-about half its width. On a toss it moves within 0.35 s to the view that fits the whole planned
-flight (`flightCorners`, `fitView`), holds it, and moves back to the close-up within 0.4 s of
-landing.
-A tap during either move is ignored.
+The field of view is the same in every view, the tilt is not (`TILT_DEG`): low in flight, where the
+height of the toss has to show, steep at rest, where the top face has to be read. At 30° in both,
+the face of a resting body was foreshortened to half its height. The camera never rolls.
+
+At rest it frames the body from a fixed distance per unit of its reach (`closeUpParams`), below the
+screen center, which leaves the space above to the rolled number. On a toss it moves to the view
+that fits the whole planned flight (`flightCorners`, `fitView`), holds it, and moves back to the
+close-up on landing (`LAUNCH_SHOT_S`, `SETTLE_SHOT_S`). The flight view and the wide view keep a wider margin at
+the bottom, where the dice tray covers the scene. A tap during either move is ignored.
 
 One fixed view cannot do both: the view that keeps any toss from anywhere on the table in frame
 shows the coin at about a fifth of a portrait screen, and the close-up loses most flights at the
 top edge. A camera that follows the body hides the rise it is meant to show. Under
-`prefers-reduced-motion` the camera stays in the fixed wide view (`computeCameraParams`). The
-in-frame test checks every shown pose with the camera as it is at that moment.
+`prefers-reduced-motion` the camera stays in the fixed wide view (`computeCameraParams`), at a tilt
+between the two. The in-frame test checks every shown pose with the camera as it is at that moment.
 
 ## The studio has a sun shadow and a contact spot
 

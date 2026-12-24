@@ -25,16 +25,20 @@ export const WALL_MARGIN = 0.2;
 export const DEFAULT_ASPECT = 9 / 16;
 
 const FOV_DEG = 38;
-const TILT_DEG = 30;
+/** Camera angle above the horizon: low in flight to show the height, steep at rest to read the face. */
+export const TILT_DEG = { flight: 34, wide: 45, closeUp: 56 } as const;
+
+/** Share of the lower half-screen the dice tray covers on a 568 px high phone, with some air. */
+export const TRAY_MARGIN = 0.3;
 
 const DEG = Math.PI / 180;
 
 /**
- * Close-up of a resting body, per unit of its reach: camera distance to the look point, and the
- * look point above and behind the body. On a portrait phone the coin sits in the lower third and
- * fills about half the width; on narrower screens the camera backs off to `maxWidth` of it.
+ * Close-up of a resting body: camera distance per unit of its reach, and how far below the screen
+ * center the body sits, in half-heights, which leaves the space above it to the rolled number. On
+ * narrow screens the camera backs off until the body fills `maxWidth` of the width.
  */
-const CLOSE_UP = { distance: 11, lookUp: 1.03, lookBack: 1.28, maxWidth: 0.7 } as const;
+const CLOSE_UP = { distance: 9.5, below: 0.22, maxWidth: 0.7 } as const;
 
 function safeAspect(aspect: number): number {
   return Number.isFinite(aspect) && aspect > 0 ? aspect : DEFAULT_ASPECT;
@@ -53,16 +57,29 @@ export function flightBox(): Vec3[] {
   return corners;
 }
 
+/** Shares of the half-screen kept free at the bottom edge and at the other three. */
+export interface Margins {
+  bottom: number;
+  other: number;
+}
+
 /**
- * Camera at TILT_DEG from horizontal that comes as close as it can while every point stays in
- * view, `margin` of the half-screen away from the edges. Where the screen has height to spare,
- * the camera rises so the points sit on the bottom edge and the space above is left to the
- * interface.
+ * Camera at `tiltDeg` from horizontal that comes as close as it can while every point stays in
+ * view, the margins, shares of the half-screen, away from the edges. Where the screen has height
+ * to spare, the camera rises so the points sit on the bottom margin and the space above is left to
+ * the interface.
  */
-export function fitView(points: readonly Vec3[], aspect: number, margin = 0): CameraParams {
-  const tilt = TILT_DEG * DEG;
-  const tanV = Math.tan((FOV_DEG * DEG) / 2) * (1 - margin);
-  const tanH = tanV * safeAspect(aspect);
+export function fitView(
+  points: readonly Vec3[],
+  aspect: number,
+  tiltDeg: number,
+  margins: Margins = { bottom: 0, other: 0 },
+): CameraParams {
+  const tilt = tiltDeg * DEG;
+  const tanFov = Math.tan((FOV_DEG * DEG) / 2);
+  const tanTop = tanFov * (1 - margins.other);
+  const tanBottom = tanFov * (1 - margins.bottom);
+  const tanH = tanTop * safeAspect(aspect);
 
   // Camera at a·up + b·forward; a point's depth is forward·p − b, its height in view up·p − a.
   const sin = Math.sin(tilt);
@@ -77,7 +94,8 @@ export function fitView(points: readonly Vec3[], aspect: number, margin = 0): Ca
     for (const q of points) {
       const depths = forward(p) + forward(q);
       b = Math.min(b, (q[0] - p[0] + tanH * depths) / (2 * tanH));
-      b = Math.min(b, (up(q) - up(p) + tanV * depths) / (2 * tanV));
+      const heights = up(p) - up(q) + tanTop * forward(q) + tanBottom * forward(p);
+      b = Math.min(b, heights / (tanTop + tanBottom));
     }
   }
   let left = -Infinity;
@@ -87,7 +105,7 @@ export function fitView(points: readonly Vec3[], aspect: number, margin = 0): Ca
     const depth = forward(p) - b;
     left = Math.max(left, p[0] - tanH * depth);
     right = Math.min(right, p[0] + tanH * depth);
-    a = Math.min(a, up(p) + tanV * depth);
+    a = Math.min(a, up(p) + tanBottom * depth);
   }
 
   const x = (left + right) / 2;
@@ -102,19 +120,21 @@ export function fitView(points: readonly Vec3[], aspect: number, margin = 0): Ca
 
 /** Wide view of the whole flight box, for any toss from anywhere on the table. */
 export function computeCameraParams(aspect: number): CameraParams {
-  return fitView(flightBox(), aspect);
+  return fitView(flightBox(), aspect, TILT_DEG.wide, { bottom: TRAY_MARGIN, other: 0 });
 }
 
-/** Camera framing a body of `reach` resting at `target`, at the same tilt and field of view. */
+/** Camera framing a body of `reach` resting at `target`. */
 export function closeUpParams(target: Vec3, reach: number, aspect: number): CameraParams {
-  const tilt = TILT_DEG * DEG;
-  const tanH = Math.tan((FOV_DEG * DEG) / 2) * safeAspect(aspect);
+  const tilt = TILT_DEG.closeUp * DEG;
+  const tanV = Math.tan((FOV_DEG * DEG) / 2);
+  const d =
+    reach * Math.max(CLOSE_UP.distance, 1 / (CLOSE_UP.maxWidth * tanV * safeAspect(aspect)));
+  const rise = CLOSE_UP.below * tanV * d;
   const look: Vec3 = [
     target[0],
-    target[1] + CLOSE_UP.lookUp * reach,
-    target[2] - CLOSE_UP.lookBack * reach,
+    target[1] + rise * Math.cos(tilt),
+    target[2] - rise * Math.sin(tilt),
   ];
-  const d = reach * Math.max(CLOSE_UP.distance, 1 / (CLOSE_UP.maxWidth * tanH));
   return {
     fov: FOV_DEG,
     position: [look[0], look[1] + d * Math.sin(tilt), look[2] + d * Math.cos(tilt)],
