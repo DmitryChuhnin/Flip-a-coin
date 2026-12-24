@@ -103,17 +103,29 @@ function localSpinAxis(frames: Float32Array, window: BlendWindow): Vec3 {
   return [delta[0] * sign, delta[1] * sign, delta[2] * sign];
 }
 
+/** How far the picture's top points away from the viewer at rest: 1 is upright, -1 upside down. */
+function uprightScore(rest: Quat, up: Vec3 | undefined): ((r: Quat) => number) | undefined {
+  return up && ((r) => -rotate(multiply(rest, r), up)[2]);
+}
+
 function finish<V extends string>(
   trajectory: Trajectory,
   desired: number,
   body: TossBody<V>,
 ): Pick<TossPlan<V>, 'visualOffset' | 'blend'> | null {
   const { frames } = trajectory;
-  const landed = upFace(lastPose(frames).quaternion, body.faces).index;
+  const rest = lastPose(frames).quaternion;
+  const landed = upFace(rest, body.faces).index;
   const window = findBlendWindow(frames, body.clearance);
   const longEnough = isLongEnough(window);
   const preferAxis = longEnough ? localSpinAxis(frames, window) : undefined;
-  const visualOffset = remapRotation(body.remaps, landed, desired, preferAxis);
+  const visualOffset = remapRotation(
+    body.remaps,
+    landed,
+    desired,
+    preferAxis,
+    longEnough ? uprightScore(rest, body.faces[desired]!.up) : undefined,
+  );
   const isIdentity = Math.abs(visualOffset[3]) > 1 - 1e-9;
   if (!isIdentity && !longEnough) return null;
   return { visualOffset, blend: longEnough ? window : { startS: 0, endS: 0 } };
@@ -243,7 +255,6 @@ export function precomputeFallback<V extends string>(
 ): Trajectory {
   const { launch } = body;
   const { lift, halfTurns: rates } = reducedMotion ? launch.reducedFallback : launch.fallback;
-  const { landedDamping } = reducedMotion ? launch.reduced : launch.profiles[0]!;
   for (const halfTurns of rates) {
     const flightS = (2 * lift) / GRAVITY;
     const sim = simulate(
@@ -251,7 +262,6 @@ export function precomputeFallback<V extends string>(
         linearVelocity: [0, lift, 0],
         angularVelocity: [(halfTurns * Math.PI) / flightS, 0, 0],
         angularDamping: 0.3,
-        ...(landedDamping && { landedDamping }),
       }),
     );
     if (isFlatRest(sim, body) && isLongEnough(findBlendWindow(sim.frames, body.clearance))) {

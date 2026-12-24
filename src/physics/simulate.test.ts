@@ -1,17 +1,41 @@
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CIRCUMRADIUS, COIN_BODY, INITIAL_POSE, THICKNESS } from '../coin/coinSpec';
 import { upFace } from '../toss/faces';
-import { FRAME_STRIDE, frameCount, framePose, STEP_S, WALL_INNER } from './frames';
+import { createDie, DIE_KINDS } from '../dice/dieSpec';
+import { rotate, type Pose } from '../math/quat';
+import { wallOvershoot, wallStarts } from '../testing/wallStarts';
+import { hullVectors, type TossBody } from '../toss/body';
+import { FRAME_STRIDE, frameCount, framePose, GRAVITY, STEP_S, WALL_INNER } from './frames';
 import { initPhysics, MAX_SIMULATED_S, simulateToss, type TossInput } from './simulate';
 
 const TOSS: TossInput = {
   hull: COIN_BODY.hull,
   density: COIN_BODY.density,
   start: INITIAL_POSE,
-  linearVelocity: [0.2, 10.5, -0.6],
-  angularVelocity: [16, 0.5, 0],
+  linearVelocity: [0.3, 17, -1],
+  angularVelocity: [52, 1, 0],
   angularDamping: 0.3,
 };
+
+const BODIES: [string, TossBody<string>][] = [
+  ['coin', COIN_BODY],
+  ...DIE_KINDS.map((kind): [string, TossBody<string>] => [kind, createDie(kind).body]),
+];
+
+function tossOf(body: TossBody<string>, start: Pose, spin: number): TossInput {
+  return { ...TOSS, hull: body.hull, start, angularVelocity: [spin, 1, spin / 3] };
+}
+
+function lowestHullPoint(frames: Float32Array, body: TossBody<string>): number {
+  let lowest = Infinity;
+  for (let i = 0; i < frameCount(frames); i += 1) {
+    const { position, quaternion } = framePose(frames, i);
+    for (const p of hullVectors(body.hull)) {
+      lowest = Math.min(lowest, position[1] + rotate(quaternion, p)[1]);
+    }
+  }
+  return lowest;
+}
 
 beforeAll(async () => {
   await initPhysics();
@@ -50,11 +74,59 @@ describe('simulateToss', () => {
   });
 
   it('keeps a coin thrown hard at a wall inside the walls', () => {
-    const sim = simulateToss({ ...TOSS, linearVelocity: [12, 6, 0] });
+    const sim = simulateToss({ ...TOSS, linearVelocity: [30, 10, 0] });
     for (let i = 0; i < frameCount(sim.frames); i += 1) {
       const [x] = framePose(sim.frames, i).position;
       expect(x).toBeLessThan(WALL_INNER.x - CIRCUMRADIUS * 0.5);
     }
+  });
+
+  it('rises to the height of its lift, whatever the spin, without striking the table', () => {
+    for (const spin of [0, 20, 52, 90]) {
+      const sim = simulateToss({ ...TOSS, angularVelocity: [spin, 0, 0] });
+      const heights = Array.from(
+        { length: frameCount(sim.frames) },
+        (_, i) => framePose(sim.frames, i).position[1],
+      );
+      const free = INITIAL_POSE.position[1] + 17 ** 2 / (2 * GRAVITY);
+      expect(Math.abs(Math.max(...heights) - free)).toBeLessThan(0.1);
+    }
+  });
+
+  it.each(BODIES)('never records a hull point of the %s below the table', (_, body) => {
+    for (const spin of [20, 36, 60]) {
+      const { frames } = simulateToss(tossOf(body, body.initialPose, spin));
+      expect(lowestHullPoint(frames, body)).toBeGreaterThan(-1e-4);
+    }
+  });
+
+  it.each(BODIES)('spins the %s up beside a wall without pushing it through', (_, body) => {
+    const sims = wallStarts(body).map((start) => simulateToss(tossOf(body, start, 30)));
+    expect(sims.every((sim) => sim.settled)).toBe(true);
+    // The walls are unseen, so a corner may cross one for a moment while the solver pushes it back.
+    expect(Math.max(...sims.map((sim) => wallOvershoot(sim.frames, body, 0)))).toBeLessThan(0.25);
+    const rests = sims.map((sim) => wallOvershoot(sim.frames, body, frameCount(sim.frames) - 1));
+    expect(Math.max(...rests)).toBeLessThan(0.02);
+  });
+
+  it('stands a tipped coin on its edge before it lands and spins it about the vertical', () => {
+    const sim = simulateToss({
+      ...TOSS,
+      linearVelocity: [0, 11.5, 0],
+      angularVelocity: [0, 48, 0],
+      angularDamping: 0,
+      tip: { axis: [1, 0, 0], ownSpin: 0 },
+    });
+    const landing = framePose(sim.frames, sim.contacts[0]!.frame - 1);
+    expect(Math.abs(rotate(landing.quaternion, [0, 1, 0])[1])).toBeLessThan(0.05);
+    expect(landing.position[1]).toBeGreaterThan(CIRCUMRADIUS * 0.9);
+    expect(sim.settled).toBe(true);
+  });
+
+  it('settles a spinning body whose lift is too low for the full spin', () => {
+    const sim = simulateToss({ ...TOSS, linearVelocity: [0, 1, 0] });
+    expect(sim.settled).toBe(true);
+    expect(sim.frames.every(Number.isFinite)).toBe(true);
   });
 
   it('is deterministic for the same input', () => {
@@ -90,33 +162,6 @@ describe('simulateToss', () => {
     const none = simulateToss({ ...falling, maxSimulatedS: 0 });
     expect(none.settled).toBe(false);
     expect(frameCount(none.frames)).toBe(1);
-  });
-
-  it('applies the landed damping from the first impact on and settles sooner', () => {
-    const plain = simulateToss(TOSS);
-    const damped = simulateToss({ ...TOSS, landedDamping: { angular: 5, linear: 5 } });
-    const landing = plain.contacts[0]!.frame;
-    expect(damped.contacts[0]!.frame).toBe(landing);
-    const strideAt = (frame: number) => frame * FRAME_STRIDE;
-    expect(damped.frames.slice(0, strideAt(landing + 1))).toEqual(
-      plain.frames.slice(0, strideAt(landing + 1)),
-    );
-    expect(damped.frames.slice(strideAt(landing + 1), strideAt(landing + 10))).not.toEqual(
-      plain.frames.slice(strideAt(landing + 1), strideAt(landing + 10)),
-    );
-    expect(damped.settled).toBe(true);
-    expect(frameCount(damped.frames)).toBeLessThan(frameCount(plain.frames));
-  });
-
-  it('leaves a body that never lands undamped', () => {
-    const resting = {
-      ...TOSS,
-      linearVelocity: [0, 0, 0.5] as const,
-      angularVelocity: [0, 0, 0] as const,
-    };
-    const damped = simulateToss({ ...resting, landedDamping: { angular: 5, linear: 5 } });
-    expect(damped.contacts).toEqual([]);
-    expect(damped.frames).toEqual(simulateToss(resting).frames);
   });
 
   it('throws on a degenerate hull', () => {

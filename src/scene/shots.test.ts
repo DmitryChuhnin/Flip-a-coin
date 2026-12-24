@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { IDENTITY } from '../math/quat';
 import { FRAME_STRIDE } from '../physics/frames';
-import { closeUpParams, computeCameraParams, DEFAULT_ASPECT, type Vec3 } from './camera';
+import { closeUpParams, computeCameraParams, DEFAULT_ASPECT, TILT_DEG, type Vec3 } from './camera';
 import {
   blendViews,
   cameraAt,
@@ -55,11 +55,15 @@ describe('blendViews', () => {
     }
   });
 
-  it('keeps the 30° tilt halfway', () => {
-    const mid = blendViews(a, b, 0.5);
-    const dy = mid.position[1] - mid.lookAt[1];
-    const dz = mid.position[2] - mid.lookAt[2];
-    expect((Math.atan2(dy, dz) * 180) / Math.PI).toBeCloseTo(30, 9);
+  it('moves the tilt from one view to the other without leaving their range', () => {
+    let last = TILT_DEG.closeUp + 1e-9;
+    for (let k = 0; k <= 10; k += 1) {
+      const { position, lookAt } = blendViews(a, b, k / 10);
+      const tilt = Math.atan2(position[1] - lookAt[1], position[2] - lookAt[2]) * (180 / Math.PI);
+      expect(tilt).toBeLessThan(last + 1e-9);
+      expect(tilt).toBeGreaterThan(TILT_DEG.wide - 1e-9);
+      last = tilt;
+    }
   });
 });
 

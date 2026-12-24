@@ -2,8 +2,8 @@ import { CanvasTexture, Mesh, MeshBasicMaterial, PlaneGeometry } from 'three';
 
 /** Shadow diameter per unit of body reach, opacity at rest, growth and fade per unit of height. */
 export const SHADOW = {
-  size: 2.25,
-  opacity: 0.55,
+  size: 2,
+  opacity: 0.5,
   grow: 0.1,
   fade: 0.3,
   minOpacity: 0.15,
@@ -30,8 +30,8 @@ export interface ContactShadow {
 }
 
 /**
- * A radial gradient spot that stays under the body; it stands in for a shadow map, which the
- * scene does not render. It is what shows the height of the flight.
+ * A radial gradient spot that stays under the body: the light the body blocks where it touches the
+ * table. The sun's shadow map is separate and slides away from the body as it rises.
  */
 export function createContactShadow(): ContactShadow {
   const canvas = document.createElement('canvas');

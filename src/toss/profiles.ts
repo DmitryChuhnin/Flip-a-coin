@@ -1,6 +1,6 @@
 import type { Pose, Vec3 } from '../math/quat';
-import { GRAVITY } from '../physics/frames';
-import type { LandedDamping } from '../physics/simulate';
+import { GRAVITY, releaseHeight } from '../physics/frames';
+import type { Tip } from '../physics/simulate';
 
 export type ProfileName = 'normal' | 'edge' | 'spinner' | 'tumble' | 'reduced';
 
@@ -8,7 +8,7 @@ export interface Impulse {
   linearVelocity: Vec3;
   angularVelocity: Vec3;
   angularDamping: number;
-  landedDamping?: LandedDamping;
+  tip?: Tip;
 }
 
 /** Uniform number in [0, 1). */
@@ -17,12 +17,8 @@ export type Unit = () => number;
 type Flip =
   /** Half-turns about a horizontal axis during the flight; an extra 0.5 lands on the edge. */
   | { halfTurns: readonly number[] }
-  /**
-   * Flip rate as a multiple of the vertical spin. At 2 (the coin's axial to transverse inertia
-   * ratio) the coin axis precesses to horizontal; lift and spin are tuned so that happens at
-   * touchdown, and the coin lands on its rim turning about the vertical.
-   */
-  | { perVerticalSpin: readonly [min: number, max: number] }
+  /** Stands the coin on its edge: it then spins about the vertical, or rolls with the drift. */
+  | { upright: 'spin' | 'roll' }
   /** Spin speed in rad/s about an axis uniform over the sphere; replaces the vertical spin. */
   | { tumble: readonly [min: number, max: number] };
 
@@ -40,8 +36,6 @@ export interface ProfileSpec {
    */
   roll: readonly [min: number, max: number];
   angularDamping: number;
-  /** Damping from the first landing on, angular and linear; unset keeps angularDamping. */
-  landedDamping?: LandedDamping;
 }
 
 export interface Launch {
@@ -68,30 +62,28 @@ export interface FallbackSpec {
 export const COIN_PROFILES: readonly ProfileSpec[] = [
   {
     name: 'normal',
-    weight: 70,
-    lift: [10, 11.5],
-    verticalSpin: [0, 1.5],
-    flip: { halfTurns: [5, 6, 7] },
+    weight: 75,
+    lift: [16.5, 18],
+    verticalSpin: [0, 4],
+    flip: { halfTurns: [9, 10, 11, 12, 13] },
     roll: [0, 0],
     angularDamping: 0.3,
   },
   {
     name: 'edge',
-    weight: 20,
-    lift: [7.5, 8.5],
-    verticalSpin: [0, 1],
-    // Just over half a turn lands rim first and rolls on it; a faster flip tips straight over.
-    flip: { halfTurns: [0.55] },
-    roll: [0.8, 1.6],
-    angularDamping: 0.3,
+    weight: 12,
+    lift: [11, 12.5],
+    verticalSpin: [0, 0],
+    flip: { upright: 'roll' },
+    roll: [2, 3.2],
+    angularDamping: 0,
   },
   {
     name: 'spinner',
-    weight: 10,
-    // A low toss whose flight lasts 2.5 axis wobbles at this spin, so the rim lands first.
-    lift: [8.4, 8.6],
-    verticalSpin: [7.2, 7.35],
-    flip: { perVerticalSpin: [1.95, 2] },
+    weight: 13,
+    lift: [11, 12.5],
+    verticalSpin: [42, 55],
+    flip: { upright: 'spin' },
     roll: [0, 0],
     angularDamping: 0,
   },
@@ -100,36 +92,31 @@ export const COIN_PROFILES: readonly ProfileSpec[] = [
 export const COIN_REDUCED_PROFILE: ProfileSpec = {
   name: 'reduced',
   weight: 1,
-  lift: [7.5, 8.5],
-  verticalSpin: [0, 0.5],
+  lift: [11.5, 13],
+  verticalSpin: [0, 0.8],
   flip: { halfTurns: [3, 4] },
   roll: [0, 0],
   angularDamping: 0.3,
 };
 
-/** Without it a die balanced on an edge creeps for seconds before it tips. */
-const DIE_LANDED_DAMPING: LandedDamping = { angular: 1.5, linear: 1.5 };
-
 export const DIE_PROFILE: ProfileSpec = {
   name: 'tumble',
   weight: 1,
-  lift: [7.5, 8.5],
+  lift: [12, 13.8],
   verticalSpin: [0, 0],
-  flip: { tumble: [12, 20] },
-  roll: [0.3, 1],
+  flip: { tumble: [24, 36] },
+  roll: [1.5, 3],
   angularDamping: 0.4,
-  landedDamping: DIE_LANDED_DAMPING,
 };
 
 export const DIE_REDUCED_PROFILE: ProfileSpec = {
   name: 'reduced',
   weight: 1,
-  lift: [6, 7],
+  lift: [10, 11.2],
   verticalSpin: [0, 0],
-  flip: { tumble: [6, 10] },
-  roll: [0.2, 0.6],
+  flip: { tumble: [10, 16] },
+  roll: [0.4, 1],
   angularDamping: 0.4,
-  landedDamping: DIE_LANDED_DAMPING,
 };
 
 /** Where tosses aim to land, in table coordinates; the coin drifts back toward it. */
@@ -144,6 +131,12 @@ function flightTime(lift: number, startY: number, touchdownY: number): number {
   return (
     (lift + Math.sqrt(Math.max(0, lift * lift - 2 * GRAVITY * (touchdownY - startY)))) / GRAVITY
   );
+}
+
+/** Time the body spins up for, see `releaseHeight`. */
+function spinUpS(lift: number, startY: number, reach: number): number {
+  const rise = releaseHeight(startY, reach) - startY;
+  return (lift - Math.sqrt(Math.max(0, lift * lift - 2 * GRAVITY * rise))) / GRAVITY;
 }
 
 const scaled = (v: Vec3, k: number): Vec3 => [v[0] * k, v[1] * k, v[2] * k];
@@ -165,7 +158,7 @@ export function sampleImpulse(
   const lift = between(profile.lift, unit);
   const startY = start.position[1];
   const halfTurns = 'halfTurns' in profile.flip ? pick(profile.flip.halfTurns, unit) : 0;
-  const onEdge = halfTurns % 1 !== 0;
+  const onEdge = 'upright' in profile.flip;
   const flightS = flightTime(lift, startY, onEdge ? touchdown.edge : touchdown.flat);
 
   const yaw = unit() * 2 * Math.PI;
@@ -175,10 +168,9 @@ export function sampleImpulse(
   const tumble = 'tumble' in flip ? scaled(sphereAxis(unit), between(flip.tumble, unit)) : null;
   const flipRate =
     'halfTurns' in flip
-      ? ((halfTurns * Math.PI) / flightS) * (1 + (unit() - 0.5) * 0.06)
-      : 'perVerticalSpin' in flip
-        ? verticalSpin * between(flip.perVerticalSpin, unit)
-        : 0;
+      ? ((halfTurns * Math.PI) / (flightS - spinUpS(lift, startY, touchdown.edge) / 2)) *
+        (1 + (unit() - 0.5) * 0.06)
+      : 0;
 
   const targetAngle = unit() * 2 * Math.PI;
   const targetRadius = Math.sqrt(unit()) * LANDING_TARGET.radius;
@@ -195,6 +187,9 @@ export function sampleImpulse(
     ],
     angularVelocity: tumble ?? [axis[0] * flipRate, verticalSpin * sign(unit), axis[2] * flipRate],
     angularDamping: profile.angularDamping,
-    ...(profile.landedDamping && { landedDamping: profile.landedDamping }),
+    // Rolling without slip along `axis` once upright.
+    ...('upright' in flip && {
+      tip: { axis, ownSpin: flip.upright === 'roll' ? -roll / touchdown.edge : 0 },
+    }),
   };
 }

@@ -18,10 +18,16 @@ that map the convex hull onto itself) that brings the chosen face to where the l
 coin is drawn at `body · R`, so the silhouette, the contact with the table and the shadow at rest
 match the simulated body exactly.
 
-R is eased in during the part of the flight where the coin center is higher than its own radius,
-around the axis closest to the current spin. Applying R from the first frame would visibly flip the
-resting coin before it leaves the table; easing it in while airborne reads as a slightly faster
-spin and cannot intersect the table.
+R is eased in during the part of the flight where the coin center is higher than its own
+radius. Applying R from the first frame would visibly flip the resting coin before it leaves the
+table; easing it in while airborne reads as a slightly faster spin and cannot intersect the table.
+
+Several symmetries bring the chosen face up, each with its picture turned differently. The one that
+shows the picture closest to upright for the player wins, the smallest turn breaks a tie. The
+landed yaw stays as simulated, so the picture is upright only to within half the angle between two
+such symmetries. Among equal turns the axis closest to the current spin wins. A d4 has no single
+upright picture and takes the smallest turn. A d10 has one symmetry for each pair of faces, so its
+number lands at any angle.
 
 ## Symmetry groups are derived from the vertices
 
@@ -50,28 +56,29 @@ stays on a face of the hull.
 The replay is not re-simulated, so two gaps are closed by hand between the first frame and the
 first landing. The start's own tilt (a die leaning on a wall rests up to 10° off flat) is eased
 out, so the body lands flat. The body drifts sideways just enough to keep its roll after landing
-inside the walls: the recorded fallback rolls up to about 2 units after it lands, and turned toward
-a nearby wall it would pass through it. While airborne a corner can still cross a wall by up to
+inside the walls: the recorded fallback rolls up to 1.7 units after it lands (2026-12-24), and
+turned toward a nearby wall it would pass through it. While airborne a corner can still cross a wall by up to
 about 0.2 units for a moment, as the spinning body grows wider than at rest.
 
 ## Dice launch lower
 
-Dice use one `tumble` profile: lift 7.5 to 8.5 instead of the coin's higher toss, and a spin about
-a random axis. At the lift of a normal coin toss a d12 or d20 rises above `FLIGHT_CEILING`, the height the wide
-camera view is fitted to. The in-frame test projects the hull at every shown pose for each body.
+Dice use one `tumble` profile with a lower lift than a normal coin toss and a spin about a random
+axis. At the coin's lift a d12 or d20 rises above `FLIGHT_CEILING`, the height the wide camera view
+is fitted to. The in-frame test projects the hull at every shown pose for each body.
 
 Dice see the same walls as the coin. They used to see them 0.15 units closer (`wallInset`) for a
 camera that kept the walls in view only at table level; the camera views now frame the walls at
 every height, and without the inset fewer die tosses are rejected.
 
-## A die roll is damped after landing and capped at 3.5 s
+## A die roll is capped at 3.5 s and not damped after landing
 
-From the first table impact a die gets angular and linear damping of 1.5 (`landedDamping`), and a
-die toss not settled within 3.5 s simulated (`settleWithinS`) is rejected like any unsettled toss.
-The die fallbacks are recorded with the same damping and limit. Without them a die balanced on an
-edge creeps for seconds before it tips, and a d12 rolled up to 5 s. A lower or slower launch, or damping over the whole flight, left the longest roll near 5 s;
-the cap alone rejected about a quarter of d12 tosses. The coin is not damped this way: its roll on
-the rim is part of the edge toss.
+A die toss not settled within 3.5 s simulated (`settleWithinS`) is rejected like any unsettled
+toss. Dice used to get extra damping from the first table impact, because at the earlier, lower
+gravity a die balanced on an edge crept for seconds and a d12 rolled up to 5 s. At the present
+gravity it changes nothing measurable: over 600 tosses of each die the longest roll was 1.6 to 3.1 s
+without it and 1.5 to 3.0 s with it, and every toss settled (2026-12-24).
+In another 430 d12 tosses one hit the cap. It was removed, as it
+slowed a rolling die in a way no table does.
 
 ## Die numbers are a canvas atlas on a mesh equal to the hull
 
@@ -86,29 +93,41 @@ narrows the number instead of printing it onto the untextured bevel.
 
 ## The camera holds a close-up at rest and a per-toss view in flight
 
-The camera keeps a 30° tilt and a 38° field of view in every view, so moving between two views
-blends position and look point and never rolls or tilts. At rest it frames the body from a fixed
-distance per unit of its reach (`closeUpParams`), where a portrait phone shows the coin across
-about half its width. On a toss it moves within 0.35 s to the view that fits the whole planned
-flight (`flightCorners`, `fitView`), holds it, and moves back to the close-up within 0.4 s of
-landing.
-A tap during either move is ignored.
+The field of view is the same in every view, the tilt is not (`TILT_DEG`): low in flight, where the
+height of the toss has to show, steep at rest, where the top face has to be read. At 30° in both,
+the face of a resting body was foreshortened to half its height. The camera never rolls.
+
+At rest it frames the body from a fixed distance per unit of its reach (`closeUpParams`), below the
+screen center, which leaves the space above to the rolled number. On a toss it moves to the view
+that fits the whole planned flight (`flightCorners`, `fitView`), holds it, and moves back to the
+close-up on landing (`LAUNCH_SHOT_S`, `SETTLE_SHOT_S`). The flight view and the wide view keep a wider margin at
+the bottom, where the dice tray covers the scene. A tap during either move is ignored.
 
 One fixed view cannot do both: the view that keeps any toss from anywhere on the table in frame
 shows the coin at about a fifth of a portrait screen, and the close-up loses most flights at the
 top edge. A camera that follows the body hides the rise it is meant to show. Under
-`prefers-reduced-motion` the camera stays in the fixed wide view (`computeCameraParams`). The
-in-frame test checks every shown pose with the camera as it is at that moment.
+`prefers-reduced-motion` the camera stays in the fixed wide view (`computeCameraParams`), at a tilt
+between the two. The in-frame test checks every shown pose with the camera as it is at that moment.
 
-## The studio has no shadow map
+## The studio has a sun shadow and a contact spot
 
-The scene renders without a shadow map; a soft radial spot under the body (`contactShadow.ts`)
-grows and fades with its height and is what shows the height of a flight. A shadow map at a
-softness that reads on a phone needs a large map and filtering on every frame.
+The sun casts a shadow map over the play zone only (`SHADOW_EXTENT`). The shadow slides away from
+the body as it rises and shows the shape and the turn of the body. The soft radial spot under the
+body (`contactShadow.ts`) stays: at rest the sun's shadow falls to one side, and without the spot
+the body looks as if it hovers. The scene used to have the spot alone, to save the shadow pass;
+with the pass a flight ran at 60 fps with no slow frame on a desktop GPU with the CPU slowed 4 and 6
+times (`?perf`, 2026-12-24). Phones were not measured.
+
+The renderer tone maps (`NeutralToneMapping`), so highlights on the coin roll off instead of
+clipping. The floor is left out (`toneMapped: false`): its color on screen is also the page
+background, the theme color and the manifest color, and has to stay the same number.
 
 The environment map reflects only on the item's standard materials. Set as `scene.environment`,
-three.js r186 also applies it to the Lambert floor and washes it out. The light intensities are
-in legacy light units and are written with the factor π that legacy mode applied.
+three.js r186 also applies it to the Lambert floor and washes it out. The room in it has dark walls
+between the light panels: gold that reflects only white looks like paint. The flat coin faces carry
+slightly domed normals for the same reason, as a flat mirror shows a single spot of the room.
+The map is rendered on the GPU, so it is rendered again when the browser restores a lost WebGL
+context: without it the coin comes back almost black.
 
 ## Settings are read field by field from localStorage
 
@@ -279,9 +298,10 @@ was still locked waits for the context to run and is dropped at the toss's first
 rest or at the next launch, so it never plays over a later toss. A context the browser closed is
 replaced on the next gesture.
 
-The rest sound plays when the body stops moving visibly (`stillSinceS` in
+The rest sound plays and the result shows when the body stops moving visibly (`stillSinceS` in
 `src/physics/frames.ts`), not at the end of the recording: the engine keeps recording while it
-confirms rest, 0.2 to 0.5 s in practice.
+confirms rest, 0.3 to 0.6 s in practice. That tail holds the last creep of the body, so it still
+plays in the `result` state; cutting it would make the body jump to its final pose.
 
 A browser without Web Audio, or one that refuses to start it, leaves the game silent with no error
 (`data-audio` on `<body>` is `unavailable` or `locked`). On iOS the ring/silent switch mutes Web
@@ -313,9 +333,26 @@ own radius: the turn would have no airborne stretch to hide in.
 
 ## Physics world scale
 
-Gravity is 20 units/s² rather than 9.81 with the coin about 1.2 units across. At a realistic scale
-a toss would leave the frame; the tuned value gives an apex of about 3 units and a flight of about
-one second.
+The coin is about 1.2 units across, so a unit is about 2 cm and real gravity would be about 490
+units/s². A toss 3 units high would then last 0.2 s, too short to follow, and a flight of real
+length would leave the frame. `GRAVITY` in `src/physics/frames.ts` keeps an apex of about 3 units
+and gives a coin flight of about 0.7 s. The earlier value of 20 gave over a second, and the coin
+seemed to float.
+
+## The body spins up while it rises
+
+A toss starts from the resting pose. At full spin from the first step the far edge strikes the
+table and throws the body up, so the height of a toss depended on its spin. `SpinUp`
+(`src/physics/simulate.ts`) turns the body itself until it has risen to `releaseHeight`, with the
+spin growing with the height, and then hands it to the solver at the full spin. An edge or spinner
+toss is tipped onto the coin's edge during the same rise.
+
+## A hard landing does not sink into the table
+
+The solver lets a fast edge into the table for a step before it pushes it out: with one step per
+recorded frame a coin sank up to 0.20 units, with two up to 0.12 (200 tosses, 2026-12-24). The
+recorded height is raised by whatever the lowest hull point is still below the table. The correction is in the record
+only; the simulated body is not moved.
 
 ## Rapier wasm is a separate file in production
 
@@ -378,11 +415,11 @@ six directions, and a d4 whose normals point at its truncated tips, as when a sc
 repeats the Z-up turn. So do a coin sheared until its center of mass is beyond its base and a
 pyramid on a tip lower than 1e-3 of the reach. No toss rests with any of them up, and a test shows
 that recording the fallback toss fails for the first three. The 5° comes from recording the fallback
-tosses (2026-10-17): the procedural items have 19° (d20) to 83° (coin), a d4 standing on a truncated
-tip 1°; octahedra with cut tips fail up to 13° and pass from 17°; dice whose flat sides are shrunk
-as by bevels fail at least one of the two tosses from 19° (d6), 18° (d12), 14° (d8) or 12° (d20)
-down, with a few passes below, the lowest a d20 at 7.8° in one mode. No body below 5.9° recorded
-either toss. So the check rejects tips, and a model between 5° and about 20° can pass it and still
+tosses (2026-12-24): the procedural items have 19° (d20) to 83° (coin), a d4 standing on a truncated
+tip 1°; octahedra with cut tips fail at least one of the two tosses up to 13° and pass from 15°; dice
+whose flat sides are shrunk as by bevels fail at least one from 19° (d6), 16° (d12) or 12° (d8, d20)
+down, with a few passes below, the lowest a d20 at 7.8°. No body at 5.9° or below recorded either
+toss. So the check rejects tips, and a model between 5° and about 20° can pass it and still
 fail to record a fallback toss, which the game has to handle when it loads models.
 
 Normals are read in the glTF scene's frame, not converted from Blender's: their frame depends on

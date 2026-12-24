@@ -172,9 +172,9 @@ parse, with an `Error` whose `cause` is the loader's error.
 
 Bevels on the collider shrink its flat sides, and the two fallback tosses the game records for each
 item, with reduced motion and without, stop coming to rest on them. With the sides of a d6, d8, d12
-or d20 cut to 80% of their width all record both, at 60% the d12 and d20 fail the one without
-reduced motion, at 40% each fails one or both (`docs/decisions.md`, "A model takes its size and
-launch from the procedural item"). A collider with the item's full flat sides tosses like the
+or d20 cut to 80% of their width all record both, at 60% the d20 fails the one without
+reduced motion, at 40% the d6 fails that one and the d12 both (`docs/decisions.md`, "A model takes
+its size and launch from the procedural item"). A collider with the item's full flat sides tosses like the
 procedural item; the bevels can stay on `visual`.
 
 ## Layout
@@ -196,8 +196,10 @@ procedural item; the bevels can stay on `visual`.
 - `src/pwa/serviceWorker.ts`: source of `sw.js`, which the build emits with the list of files to
   precache. `public/`: the web app manifests (English and Russian) and icons.
 - `src/scene/createScene.ts`: renderer, camera, resize handling.
-- `src/scene/studio.ts`: the lilac studio backdrop, lights and the environment map.
-- `src/scene/contactShadow.ts`: the soft spot under the body that stands in for a shadow map.
+- `src/scene/studio.ts`: the lilac studio backdrop, lights with the sun's shadow, and the
+  environment map.
+- `src/scene/contactShadow.ts`: the soft spot where the body meets the table, next to the
+  sun's shadow map.
 - `src/scene/camera.ts`: camera views: the close-up on a resting body, a view that fits a set of
   points for any aspect ratio, and the wide view of the whole table;
   `src/scene/shots.ts` moves the camera between them on launch and landing.

@@ -55,7 +55,7 @@ export interface GameOptions {
   onToss?: (item: ItemName) => void;
   /** Runs when playback passes a recorded table hit; `strength` is its approach speed. */
   onImpact?: (item: ItemName, strength: number) => void;
-  /** Runs when playback reaches the moment the body stops moving, before the camera settles. */
+  /** Runs when the body stops moving and the result shows. */
   onRest?: (item: ItemName) => void;
 }
 
@@ -82,9 +82,8 @@ export function startGame(options: GameOptions): Game {
   let current = options.loadItem(options.initialItem);
   let plan: TossPlan<string> | null = null;
   let flightS = 0;
-  /** Flight time the body stops moving at; the recording runs on while the engine confirms rest. */
+  /** Flight time the body stops moving at; the result shows then, the rest of the record is creep. */
   let restS = 0;
-  let rested = false;
   let nowS = 0;
   let rest: Pose = current.item.body.initialPose;
   let shot: Shot = holdShot(closeUpView(rest.position, current.reach));
@@ -142,7 +141,6 @@ export function startGame(options: GameOptions): Game {
     }
     flightS = 0;
     restS = stillSinceS(plan.frames);
-    rested = false;
     tossCount += 1;
     document.body.dataset.tossCount = String(tossCount);
     announcer.textContent = '';
@@ -159,7 +157,6 @@ export function startGame(options: GameOptions): Game {
 
   function land(landed: TossPlan<string>): void {
     rest = visualPose(landed, landed.durationS);
-    place(current, rest);
     shot = {
       from: shot.to,
       to: closeUpView(rest.position, current.reach),
@@ -169,6 +166,7 @@ export function startGame(options: GameOptions): Game {
     announcer.textContent = current.item.announce(landed.outcome);
     showCaption(current.item.caption(landed.outcome));
     setState('result');
+    options.onRest?.(current.item.name);
   }
 
   function selectItem(name: ItemName): void {
@@ -233,15 +231,12 @@ export function startGame(options: GameOptions): Game {
         const atS = contact.frame * STEP_S;
         if (atS > fromS && atS <= flightS) options.onImpact?.(current.item.name, contact.strength);
       }
-      if (!rested && flightS >= restS) {
-        rested = true;
-        options.onRest?.(current.item.name);
-      }
-      if (flightS >= plan.durationS) {
-        land(plan);
-      } else {
-        place(current, visualPose(plan, flightS));
-      }
+      place(current, visualPose(plan, flightS));
+      if (flightS >= restS) land(plan);
+    } else if (state === 'result' && plan && !swap && flightS < plan.durationS) {
+      // The last creep of the record, so the body does not jump to its final pose.
+      flightS = Math.min(flightS + dt, plan.durationS);
+      place(current, visualPose(plan, flightS));
     }
     scene.setCamera(cameraAt(shot, nowS, scene.aspect(), reducedMotion()));
   });

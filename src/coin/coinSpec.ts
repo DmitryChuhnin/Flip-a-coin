@@ -27,8 +27,8 @@ export const DENSITY = 1;
 export type CoinValue = 'heads' | 'tails';
 
 export const COIN_FACES: readonly Face<CoinValue>[] = [
-  { value: 'heads', normal: [0, 1, 0] },
-  { value: 'tails', normal: [0, -1, 0] },
+  { value: 'heads', normal: [0, 1, 0], up: [0, 0, -1] },
+  { value: 'tails', normal: [0, -1, 0], up: [0, 0, 1] },
 ];
 
 /** Vertex angles of the octagon in the XZ plane, measured from +X toward +Z. */
@@ -80,7 +80,7 @@ export const COIN_BODY: TossBody<CoinValue> = defineBody({
     profiles: COIN_PROFILES,
     reduced: COIN_REDUCED_PROFILE,
     touchdown: { flat: THICKNESS / 2, edge: CIRCUMRADIUS },
-    fallback: { lift: 10.5, halfTurns: [7, 6, 8, 5, 9] },
-    reducedFallback: { lift: 8, halfTurns: [4, 3, 5, 2] },
+    fallback: { lift: 17, halfTurns: [11, 10, 12, 9, 13] },
+    reducedFallback: { lift: 12.5, halfTurns: [4, 3, 5, 2] },
   },
 });

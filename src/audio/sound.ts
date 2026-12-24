@@ -29,8 +29,8 @@ export interface Sound {
   state(): AudioState;
 }
 
-/** Approach speed that plays at full volume; a first landing is 4 to 17. */
-const FULL_STRENGTH = 12;
+/** Approach speed that plays at full volume; the median first landing is 12 to 16. */
+const FULL_STRENGTH = 19;
 const MASTER_GAIN = 0.6;
 const VIBRATE_MS = 18;
 /** Hits closer than this to the previous one merge into it, so a rattle does not stack up. */

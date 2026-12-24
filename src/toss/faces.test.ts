@@ -69,6 +69,17 @@ describe('remapRotation', () => {
     expect(r[2]).toBeCloseTo(-1, 6);
   });
 
+  it('prefers the symmetry that scores highest as upright over the smallest rotation', () => {
+    const turned = remapRotation(REMAPS, 0, 0, [1, 0, 0], (r) => rotate(r, [0, 0, -1])[2]);
+    expect(rotate(turned, [0, 0, -1])[2]).toBeCloseTo(1, 6);
+    expect(rotate(turned, [0, 1, 0])[1]).toBeCloseTo(1, 6);
+  });
+
+  it('falls back to the smallest rotation when every symmetry scores the same or NaN', () => {
+    expect(remapRotation(REMAPS, 0, 0, [1, 0, 0], () => 5)).toEqual(IDENTITY);
+    expect(remapRotation(REMAPS, 0, 0, [1, 0, 0], () => Number.NaN)).toEqual(IDENTITY);
+  });
+
   it('throws when no symmetry maps the desired face onto the landed one', () => {
     expect(() => buildRemapTable(COIN_FACES, [IDENTITY])).toThrow(/No symmetry/);
   });

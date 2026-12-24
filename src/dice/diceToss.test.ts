@@ -74,7 +74,7 @@ describe.each(DIE_KINDS)('%s toss', (kind) => {
     expect(seen.size).toBe(sides);
   });
 
-  it('simulates every roll for at most 3.5 s with damping after landing, fallbacks included', () => {
+  it('simulates every roll for at most 3.5 s, fallbacks included', () => {
     const inputs: TossInput[] = [];
     const recording = (input: TossInput): Simulation => {
       inputs.push(input);
@@ -88,7 +88,6 @@ describe.each(DIE_KINDS)('%s toss', (kind) => {
     for (const result of plans) expect(result.durationS).toBeLessThanOrEqual(SETTLE_WITHIN_S);
     for (const reducedMotion of [false, true]) precomputeFallback(body, recording, reducedMotion);
     for (const input of inputs) {
-      expect(input.landedDamping).toBeDefined();
       expect(input.maxSimulatedS).toBe(SETTLE_WITHIN_S);
     }
     for (const fallback of Object.values(fallbacks[kind]!)) {

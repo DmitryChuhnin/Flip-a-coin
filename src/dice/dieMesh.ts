@@ -23,7 +23,7 @@ const INK_CSS = '#2b2350';
 /** Texture density; at 128 px per cell the large d4 faces blurred on a phone in the close-up. */
 const PX_PER_UNIT = 220;
 const MIN_CELL_PX = 128;
-const ROUGHNESS = 0.45;
+const ROUGHNESS = 0.28;
 
 export interface AtlasLayout {
   columns: number;

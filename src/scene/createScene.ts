@@ -1,6 +1,8 @@
 import {
   Mesh,
   MeshStandardMaterial,
+  NeutralToneMapping,
+  PCFShadowMap,
   PerspectiveCamera,
   Scene,
   SRGBColorSpace,
@@ -8,7 +10,7 @@ import {
   type Object3D,
 } from 'three';
 import { computeCameraParams, type CameraParams } from './camera';
-import { buildStudio } from './studio';
+import { buildStudio, createEnvironment } from './studio';
 
 const FAR_PLANE = 500;
 const MAX_PIXEL_RATIO = 2;
@@ -31,9 +33,32 @@ export interface SceneHandle {
 export function createScene(canvas: HTMLCanvasElement, onFirstFrame: () => void): SceneHandle {
   const renderer = new WebGLRenderer({ canvas, antialias: true });
   renderer.outputColorSpace = SRGBColorSpace;
+  // Rolls bright highlights off to white without shifting the hues of the pastel materials.
+  renderer.toneMapping = NeutralToneMapping;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = PCFShadowMap;
 
   const scene = new Scene();
-  const environment = buildStudio(scene, renderer);
+  buildStudio(scene);
+  let environment = createEnvironment(renderer);
+  const items = new Set<Object3D>();
+  // three.js uploads textures and geometry again on its own, but the map is rendered on the GPU.
+  canvas.addEventListener('webglcontextrestored', () => {
+    environment = createEnvironment(renderer);
+    items.forEach(reflectRoom);
+  });
+
+  function reflectRoom(item: Object3D): void {
+    item.traverse((object) => {
+      if (!(object instanceof Mesh)) return;
+      const materials: unknown[] = Array.isArray(object.material)
+        ? object.material
+        : [object.material];
+      for (const material of materials) {
+        if (material instanceof MeshStandardMaterial) material.envMap = environment;
+      }
+    });
+  }
 
   const camera = new PerspectiveCamera(50, 1, 0.1, FAR_PLANE);
   let aspect = 1;
@@ -76,17 +101,15 @@ export function createScene(canvas: HTMLCanvasElement, onFirstFrame: () => void)
     scene,
     addItem(item) {
       item.traverse((object) => {
-        if (!(object instanceof Mesh)) return;
-        const materials: unknown[] = Array.isArray(object.material)
-          ? object.material
-          : [object.material];
-        for (const material of materials) {
-          if (material instanceof MeshStandardMaterial) material.envMap = environment;
-        }
+        object.castShadow = true;
+        object.receiveShadow = true;
       });
+      reflectRoom(item);
+      items.add(item);
       scene.add(item);
     },
     removeItem(item) {
+      items.delete(item);
       scene.remove(item);
     },
     onFrame(callback) {

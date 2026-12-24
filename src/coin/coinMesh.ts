@@ -19,16 +19,18 @@ import {
   THICKNESS,
 } from './coinSpec';
 
-const BODY = { color: '#f0b23a', roughness: 0.32, metalness: 0.65 };
+const BODY = { color: '#f6b431', roughness: 0.34, metalness: 0.85 };
 /** Lighter gold on the rims and the relief, so the picture reads at a glance. */
-const RELIEF = { color: '#ffd36e', roughness: 0.25, metalness: 0.6 };
-const NOSE = { color: '#ff8a6b', roughness: 0.45, metalness: 0.2 };
+const RELIEF = { color: '#ffd67a', roughness: 0.24, metalness: 0.85 };
+const NOSE = { color: '#ff7a5c', roughness: 0.35, metalness: 0.1 };
 /** Small bevel that catches light on every relief edge. */
 const RELIEF_BEVEL = 0.007;
 const RIM_HEIGHT = THICKNESS / 2 - FACE_HEIGHT;
 const CAT_HEIGHT = 0.02;
 const NOSE_HEIGHT = 0.008;
 const DIGIT_HEIGHT = 0.024;
+/** Outward lean of the face normals per unit from the center, as on a slightly domed coin. */
+const DOME = 0.3;
 
 // Shape coordinates are drawn as seen on the face: +x right, +y away from the viewer.
 // Heads maps shape (x, y) to local (x, ·, -y); tails, seen after a half-turn about X, to (x, ·, y).
@@ -127,6 +129,22 @@ function rim(side: 1 | -1): BufferGeometry {
   return relief(ring, FACE_HEIGHT - 0.002, RIM_HEIGHT + 0.002, side);
 }
 
+/**
+ * Leans the normals of the flat faces outward. A perfectly flat face reflects one spot of the room
+ * and looks like paint. The lean is linear in x and z, so large triangles interpolate it exactly.
+ */
+function domeNormals(geometry: BufferGeometry): void {
+  const position = geometry.attributes.position!;
+  const normal = geometry.attributes.normal!;
+  for (let i = 0; i < normal.count; i += 1) {
+    if (Math.abs(normal.getY(i)) < 0.999) continue;
+    const x = DOME * position.getX(i);
+    const z = DOME * position.getZ(i);
+    const length = Math.hypot(x, 1, z);
+    normal.setXYZ(i, x / length, Math.sign(normal.getY(i)) / length, z / length);
+  }
+}
+
 /** Geometry groups in order: body, two rims, cat head, cat nose, digit. */
 export function createCoinGeometry(): BufferGeometry {
   const parts = [
@@ -140,6 +158,7 @@ export function createCoinGeometry(): BufferGeometry {
   const merged = mergeGeometries(parts, true);
   parts.forEach((g) => g.dispose());
   if (!merged) throw new Error('Coin geometry parts have mismatched attributes');
+  domeNormals(merged);
   return merged;
 }
 

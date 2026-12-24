@@ -101,5 +101,8 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     setupFiles: ['src/testing/englishBrowser.ts'],
+    // 200 simulated tosses take about 2 s on a laptop and several times that on a CI runner.
+    testTimeout: 30_000,
+    hookTimeout: 30_000,
   },
 });

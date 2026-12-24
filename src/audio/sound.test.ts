@@ -89,7 +89,8 @@ describe('impactGain', () => {
   it('grows with the strength up to full volume', () => {
     expect(impactGain(0.5)).toBeLessThan(impactGain(3));
     expect(impactGain(3)).toBeLessThan(impactGain(8));
-    expect(impactGain(12)).toBe(1);
+    expect(impactGain(12)).toBeLessThan(1);
+    expect(impactGain(19)).toBe(1);
     expect(impactGain(40)).toBe(1);
   });
 

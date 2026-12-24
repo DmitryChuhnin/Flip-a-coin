@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { COIN_BODY, INITIAL_POSE, type CoinValue } from '../coin/coinSpec';
-import { fromAxisAngle, IDENTITY, multiply, type Pose } from '../math/quat';
+import { fromAxisAngle, IDENTITY, multiply, rotate, type Pose } from '../math/quat';
 import { durationS, frameCount, framePose } from '../physics/frames';
 import { initPhysics, simulateToss, type Simulation, type TossInput } from '../physics/simulate';
 import { seededSource } from '../testing/seededSource';
@@ -78,6 +78,20 @@ describe('planToss', () => {
     expect(shown).toEqual(chosen);
     expect(chosen.heads).toBeGreaterThan(60);
     expect(chosen.tails).toBeGreaterThan(60);
+  });
+
+  it('lands the picture upright for the viewer, as close as the eight-fold symmetry allows', () => {
+    const source = seededSource(31);
+    let start = INITIAL_POSE;
+    for (let i = 0; i < 100; i += 1) {
+      const result = plan({ start, source });
+      const { position, quaternion } = lastPose(result);
+      const shown = multiply(quaternion, result.visualOffset);
+      const { up } = COIN_BODY.faces.find((face) => face.value === result.outcome)!;
+      const [x, , z] = rotate(shown, up!);
+      expect(Math.abs(Math.atan2(x, -z)) * (180 / Math.PI)).toBeLessThan(22.5 + 2);
+      start = { position, quaternion: shown };
+    }
   });
 
   it('starts every plan at the given start pose', () => {
@@ -229,7 +243,20 @@ describe('planToss', () => {
     expect(Math.max(...apexes('edge'))).toBeLessThan(normal - 0.5);
   });
 
-  it('simulates the coin without a settle limit or damping after landing', () => {
+  it.each(COIN_PROFILES.map((p) => p.name))(
+    'rests a coin of the %s profile within 3.5 s',
+    (name) => {
+      const profiles = COIN_PROFILES.filter((p) => p.name === name);
+      const body = { ...COIN_BODY, launch: { ...COIN_BODY.launch, profiles } };
+      const source = seededSource(43);
+      const longest = Math.max(
+        ...Array.from({ length: 40 }, () => plan({ body, source }).durationS),
+      );
+      expect(longest).toBeLessThan(3.5);
+    },
+  );
+
+  it('simulates the coin without a settle limit', () => {
     const inputs: TossInput[] = [];
     const recording = (input: TossInput): Simulation => {
       inputs.push(input);
@@ -238,10 +265,7 @@ describe('planToss', () => {
     const source = seededSource(42);
     for (let i = 0; i < 10; i += 1) plan({ simulate: recording, source });
     expect(inputs.length).toBeGreaterThanOrEqual(10);
-    for (const input of inputs) {
-      expect(input.maxSimulatedS).toBeUndefined();
-      expect(input.landedDamping).toBeUndefined();
-    }
+    for (const input of inputs) expect(input.maxSimulatedS).toBeUndefined();
   });
 
   it('throws when the fallback cannot show the outcome', () => {
