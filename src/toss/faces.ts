@@ -7,6 +7,11 @@ export interface Face<V extends string = string> {
    * face normal, or for a d4 the direction of the top vertex.
    */
   normal: Vec3;
+  /**
+   * Unit vector in the face plane toward the top of the printed picture. Unset where the outcome
+   * has no single upright picture.
+   */
+  up?: Vec3;
 }
 
 export interface UpFace {
@@ -57,13 +62,15 @@ export function buildRemapTable(faces: readonly Face[], symmetries: readonly Qua
 /**
  * Symmetry R of the body's shape with R·n[desired] = n[landed]. Showing the body at
  * `pose · R` puts the desired face where the landed one is, with the same silhouette.
- * Prefers the smallest rotation, then the axis closest to `preferAxis` (local frame).
+ * Prefers the picture `upright` scores highest, then the smallest rotation, then the axis closest
+ * to `preferAxis` (local frame).
  */
 export function remapRotation(
   table: RemapTable,
   landed: number,
   desired: number,
   preferAxis: Vec3 = [1, 0, 0],
+  upright: (r: Quat) => number = () => 0,
 ): Quat {
   const candidates = table[landed]?.[desired];
   if (!candidates) {
@@ -71,14 +78,21 @@ export function remapRotation(
   }
 
   let best = candidates[0]!;
+  let bestUpright = -Infinity;
   let bestAngle = Infinity;
   let bestAlign = -Infinity;
   for (const candidate of candidates) {
     const r = canonical(candidate, preferAxis);
     const angle = 2 * Math.acos(Math.min(1, r[3]));
     const align = Math.abs(cosine([r[0], r[1], r[2]], preferAxis));
-    if (angle < bestAngle - EPSILON || (angle < bestAngle + EPSILON && align > bestAlign)) {
+    const score = upright(r);
+    const better =
+      Math.abs(score - bestUpright) > EPSILON
+        ? score > bestUpright
+        : angle < bestAngle - EPSILON || (angle < bestAngle + EPSILON && align > bestAlign);
+    if (better) {
       best = r;
+      bestUpright = score;
       bestAngle = angle;
       bestAlign = align;
     }

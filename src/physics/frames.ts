@@ -1,12 +1,12 @@
 import { normalize, type Pose } from '../math/quat';
 import { PADDING, PLAY_ZONE } from '../scene/camera';
 
-export const STEP_S = 1 / 60;
+export const STEP_S = 1 / 120;
 
-// World units are about 2 cm. Real gravity at this scale throws the coin out of frame, so
-// gravity is tuned for a ~3-unit apex and a ~1 s flight instead. Kept here, outside the Rapier
+// World units are about 2 cm, so real gravity would be about 490 and a 3-unit toss would last
+// 0.2 s. This value keeps the ~3-unit apex and gives a ~0.7 s flight. Kept here, outside the Rapier
 // module, with the walls, because the main chunk uses both.
-export const GRAVITY = 20;
+export const GRAVITY = 50;
 /** Inner wall faces: the play zone plus the margin the camera keeps visible. */
 export const WALL_INNER = {
   x: PLAY_ZONE.width / 2 + PADDING,
@@ -14,6 +14,17 @@ export const WALL_INNER = {
 } as const;
 /** Values per frame: x, y, z, qx, qy, qz, qw. */
 export const FRAME_STRIDE = 7;
+
+/**
+ * The spin grows with the height until the body has risen this many times the way to its reach.
+ * At full spin from the start the far edge would strike the table and throw the body up.
+ */
+const SPIN_UP_RISE = 1.6;
+
+/** Height of the body center at which a toss from `startY` reaches its full spin. */
+export function releaseHeight(startY: number, reach: number): number {
+  return startY + SPIN_UP_RISE * Math.max(0, reach - startY);
+}
 
 export function framePose(frames: Float32Array, index: number): Pose {
   const o = index * FRAME_STRIDE;

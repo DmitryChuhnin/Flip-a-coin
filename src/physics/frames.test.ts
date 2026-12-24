@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { IDENTITY, type Quat } from '../math/quat';
-import { FRAME_STRIDE, STEP_S, stillSinceS } from './frames';
+import { FRAME_STRIDE, releaseHeight, STEP_S, stillSinceS } from './frames';
 
 function recording(poses: [number, Quat][]): Float32Array {
   const frames = new Float32Array(poses.length * FRAME_STRIDE);
@@ -13,6 +13,17 @@ function tilt(deg: number): Quat {
   const half = (deg * Math.PI) / 360;
   return [Math.sin(half), 0, 0, Math.cos(half)];
 }
+
+describe('releaseHeight', () => {
+  it('leaves the body room to turn about any axis above the table', () => {
+    expect(releaseHeight(0.07, 0.65)).toBeGreaterThan(0.65);
+  });
+
+  it('is the start for a body that already has that room, and never below it', () => {
+    expect(releaseHeight(0.65, 0.65)).toBe(0.65);
+    expect(releaseHeight(3, 0.65)).toBe(3);
+  });
+});
 
 describe('stillSinceS', () => {
   it('returns the time of the last visible move, not the end of the recording', () => {

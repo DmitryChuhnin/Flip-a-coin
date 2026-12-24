@@ -340,12 +340,6 @@ export function createDie(kind: DieKind): DieModel {
 
   // A d4 rests on a face and reads the number at the top vertex, so its outcomes are vertices.
   const values = isD4 ? shape.vertices.map((_, i) => i + 1) : oppositeValues(normals);
-  const faces: Face<string>[] = isD4
-    ? shape.vertices.map((p, i) => ({ value: String(values[i]), normal: unit(p) }))
-    : normals.map((normal, i) => ({ value: String(values[i]), normal }));
-
-  const cut = chamfer(polyhedron, shape.cut);
-  const hull = new Float32Array(cut.points.flat());
   const art = polyhedron.faces.map((face, f) =>
     faceArt(
       cornersOf(face),
@@ -356,6 +350,12 @@ export function createDie(kind: DieKind): DieModel {
     ),
   );
 
+  const faces: Face<string>[] = isD4
+    ? shape.vertices.map((p, i) => ({ value: String(values[i]), normal: unit(p) }))
+    : normals.map((normal, i) => ({ value: String(values[i]), normal, up: art[i]!.v }));
+
+  const cut = chamfer(polyhedron, shape.cut);
+  const hull = new Float32Array(cut.points.flat());
   const points = hullVectors(hull);
   const reach = Math.max(...points.map(length3));
   const topIndex = values.indexOf(shape.sides);
@@ -378,8 +378,8 @@ export function createDie(kind: DieKind): DieModel {
       profiles: [DIE_PROFILE],
       reduced: DIE_REDUCED_PROFILE,
       touchdown: { flat: -lowest, edge: reach },
-      fallback: { lift: 9, halfTurns: [3, 4, 2, 5, 6] },
-      reducedFallback: { lift: 6.5, halfTurns: [2, 3, 1, 4] },
+      fallback: { lift: 14, halfTurns: [4, 5, 3, 6, 2] },
+      reducedFallback: { lift: 10, halfTurns: [2, 3, 1, 4] },
       settleWithinS: SETTLE_WITHIN_S,
     },
   });

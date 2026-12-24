@@ -11,7 +11,7 @@ import {
 } from './game';
 import type { ItemName } from './items';
 import { IDENTITY, type Vec3 } from './math/quat';
-import { FRAME_STRIDE } from './physics/frames';
+import { FRAME_STRIDE, STEP_S } from './physics/frames';
 import type { ContactShadow } from './scene/contactShadow';
 import { SETTLE_SHOT_S } from './scene/shots';
 import type { TossEngine } from './toss/engine';
@@ -47,7 +47,7 @@ function loadedItem(name: ItemName): LoadedItem {
 
 /** A straight-up hop from (0, 0.1, 1) over `seconds`. */
 function hop(seconds: number): TossPlan<string> {
-  const count = Math.round(seconds * 60) + 1;
+  const count = Math.round(seconds / STEP_S) + 1;
   const frames = new Float32Array(count * FRAME_STRIDE);
   for (let i = 0; i < count; i += 1) {
     const t = i / (count - 1);
@@ -59,7 +59,7 @@ function hop(seconds: number): TossPlan<string> {
     contacts: [],
     visualOffset: IDENTITY,
     blend: { startS: 0, endS: 0 },
-    durationS: (count - 1) / 60,
+    durationS: (count - 1) * STEP_S,
     profile: 'normal',
     attempts: 1,
     usedFallback: false,
@@ -259,18 +259,18 @@ describe('startGame', () => {
     });
     // The hop ends at 1 s; the recording then holds still for 0.5 s before it ends.
     const moving = hop(1);
-    const frames = new Float32Array(moving.frames.length + 30 * FRAME_STRIDE);
+    const frames = new Float32Array(moving.frames.length + 60 * FRAME_STRIDE);
     frames.set(moving.frames);
     const last = moving.frames.subarray(moving.frames.length - FRAME_STRIDE);
-    for (let i = 0; i < 30; i += 1) frames.set(last, moving.frames.length + i * FRAME_STRIDE);
+    for (let i = 0; i < 60; i += 1) frames.set(last, moving.frames.length + i * FRAME_STRIDE);
     game.engine.plan.mockImplementation(() => ({
       ...moving,
       frames,
       durationS: moving.durationS + 0.5,
       contacts: [
-        { frame: 20, strength: 9 },
-        { frame: 27, strength: 2 },
-        { frame: 45, strength: 0.5 },
+        { frame: 40, strength: 9 },
+        { frame: 54, strength: 2 },
+        { frame: 90, strength: 0.5 },
       ],
     }));
     await flush();
@@ -288,9 +288,8 @@ describe('startGame', () => {
     expect(rests).toEqual([]);
     game.run(0.15);
     expect(rests).toEqual(['d6']);
-    expect(game.state()).toBe('flying');
-    game.run(1);
     expect(game.state()).toBe('result');
+    game.run(1);
     expect(impacts).toHaveLength(3);
     expect(rests).toHaveLength(1);
 
@@ -301,16 +300,56 @@ describe('startGame', () => {
     expect(rests).toEqual(['d6', 'd6']);
   });
 
+  it('plays the last creep of the record after the result and stops at its end', async () => {
+    const game = harness();
+    // The body lands at 1 s, then creeps by less than a visible move for 0.5 s.
+    const moving = hop(1);
+    const frames = new Float32Array(moving.frames.length + 60 * FRAME_STRIDE);
+    frames.set(moving.frames);
+    for (let i = 1; i <= 60; i += 1) {
+      frames.set([0, 0.1 + 0.005 * (i / 60), 1, ...IDENTITY], (120 + i) * FRAME_STRIDE);
+    }
+    game.engine.plan.mockImplementation(() => ({ ...moving, frames, durationS: 1.5 }));
+    await flush();
+    game.tap();
+    game.run(1.05);
+    expect(game.state()).toBe('result');
+    const { position } = game.items.get('coin')!.model;
+    expect(position.y).toBeGreaterThan(0.1);
+    expect(position.y).toBeLessThan(0.103);
+    game.run(1);
+    expect(position.y).toBeCloseTo(0.105, 5);
+  });
+
+  it('lets an item picked during the last creep replace the resting one', async () => {
+    const game = harness();
+    const moving = hop(1);
+    const frames = new Float32Array(moving.frames.length + 60 * FRAME_STRIDE);
+    frames.set(moving.frames);
+    const last = moving.frames.subarray(moving.frames.length - FRAME_STRIDE);
+    for (let i = 0; i < 60; i += 1) frames.set(last, moving.frames.length + i * FRAME_STRIDE);
+    game.engine.plan.mockImplementation(() => ({ ...moving, frames, durationS: 1.5 }));
+    await flush();
+    game.tap();
+    game.run(1.05);
+    game.api.selectItem('d6');
+    game.run(SWAP_S * 0.4);
+    expect(game.items.get('coin')!.model.scale.x).toBeLessThan(1);
+    game.run(1);
+    expect(game.state()).toBe('idle');
+    expect(game.items.get('d6')!.model.position.y).toBeCloseTo(0.1, 5);
+  });
+
   it('reports a hit on the last frame and several hits within one long frame', async () => {
     const impacts: number[] = [];
     const game = harness({ onImpact: (_item, strength) => impacts.push(strength) });
     game.engine.plan.mockImplementation(() => ({
       ...hop(1),
       contacts: [
-        { frame: 8, strength: 1 },
-        { frame: 9, strength: 2 },
-        { frame: 10, strength: 3 },
-        { frame: 60, strength: 4 },
+        { frame: 16, strength: 1 },
+        { frame: 18, strength: 2 },
+        { frame: 20, strength: 3 },
+        { frame: 120, strength: 4 },
       ],
     }));
     await flush();

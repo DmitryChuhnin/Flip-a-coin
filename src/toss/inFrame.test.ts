@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { COIN_BODY } from '../coin/coinSpec';
 import { createDie, DIE_KINDS } from '../dice/dieSpec';
 import { multiply, rotate, type Pose } from '../math/quat';
-import { frameCount, framePose, GRAVITY, STEP_S } from '../physics/frames';
+import { frameCount, framePose, GRAVITY, STEP_S, stillSinceS } from '../physics/frames';
 import { initPhysics, simulateToss } from '../physics/simulate';
 import { computeCameraParams, FLIGHT_CEILING, type CameraParams, type Vec3 } from '../scene/camera';
 import {
@@ -124,6 +124,7 @@ describe('toss framing', () => {
             const params = cameraAt(launch, t, aspect, false);
             worst = Math.max(worst, worstNdc(params, aspect, hull, visualPose(plan, t)));
           }
+          const restS = stillSinceS(plan.frames);
           const rest = visualPose(plan, plan.durationS);
           const settle: Shot = {
             from: launch.to,
@@ -134,7 +135,12 @@ describe('toss framing', () => {
           for (let t = 0; t <= SETTLE_SHOT_S; t += STEP_S) {
             worst = Math.max(
               worst,
-              worstNdc(cameraAt(settle, t, aspect, false), aspect, hull, rest),
+              worstNdc(
+                cameraAt(settle, t, aspect, false),
+                aspect,
+                hull,
+                visualPose(plan, Math.min(restS + t, plan.durationS)),
+              ),
             );
           }
         }

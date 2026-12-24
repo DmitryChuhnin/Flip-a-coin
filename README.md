@@ -172,9 +172,9 @@ parse, with an `Error` whose `cause` is the loader's error.
 
 Bevels on the collider shrink its flat sides, and the two fallback tosses the game records for each
 item, with reduced motion and without, stop coming to rest on them. With the sides of a d6, d8, d12
-or d20 cut to 80% of their width all record both, at 60% the d12 and d20 fail the one without
-reduced motion, at 40% each fails one or both (`docs/decisions.md`, "A model takes its size and
-launch from the procedural item"). A collider with the item's full flat sides tosses like the
+or d20 cut to 80% of their width all record both, at 60% the d20 fails the one without
+reduced motion, at 40% the d6 fails that one and the d12 both (`docs/decisions.md`, "A model takes
+its size and launch from the procedural item"). A collider with the item's full flat sides tosses like the
 procedural item; the bevels can stay on `visual`.
 
 ## Layout
