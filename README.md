@@ -196,8 +196,10 @@ procedural item; the bevels can stay on `visual`.
 - `src/pwa/serviceWorker.ts`: source of `sw.js`, which the build emits with the list of files to
   precache. `public/`: the web app manifests (English and Russian) and icons.
 - `src/scene/createScene.ts`: renderer, camera, resize handling.
-- `src/scene/studio.ts`: the lilac studio backdrop, lights and the environment map.
-- `src/scene/contactShadow.ts`: the soft spot under the body that stands in for a shadow map.
+- `src/scene/studio.ts`: the lilac studio backdrop, lights with the sun's shadow, and the
+  environment map.
+- `src/scene/contactShadow.ts`: the soft spot where the body meets the table, next to the
+  sun's shadow map.
 - `src/scene/camera.ts`: camera views: the close-up on a resting body, a view that fits a set of
   points for any aspect ratio, and the wide view of the whole table;
   `src/scene/shots.ts` moves the camera between them on launch and landing.

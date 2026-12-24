@@ -100,15 +100,25 @@ top edge. A camera that follows the body hides the rise it is meant to show. Und
 `prefers-reduced-motion` the camera stays in the fixed wide view (`computeCameraParams`). The
 in-frame test checks every shown pose with the camera as it is at that moment.
 
-## The studio has no shadow map
+## The studio has a sun shadow and a contact spot
 
-The scene renders without a shadow map; a soft radial spot under the body (`contactShadow.ts`)
-grows and fades with its height and is what shows the height of a flight. A shadow map at a
-softness that reads on a phone needs a large map and filtering on every frame.
+The sun casts a shadow map over the play zone only (`SHADOW_EXTENT`). The shadow slides away from
+the body as it rises and shows the shape and the turn of the body. The soft radial spot under the
+body (`contactShadow.ts`) stays: at rest the sun's shadow falls to one side, and without the spot
+the body looks as if it hovers. The scene used to have the spot alone, to save the shadow pass;
+with the pass a flight ran at 60 fps with no slow frame on a desktop GPU with the CPU slowed 4 and 6
+times (`?perf`, 2026-12-24). Phones were not measured.
+
+The renderer tone maps (`NeutralToneMapping`), so highlights on the coin roll off instead of
+clipping. The floor is left out (`toneMapped: false`): its color on screen is also the page
+background, the theme color and the manifest color, and has to stay the same number.
 
 The environment map reflects only on the item's standard materials. Set as `scene.environment`,
-three.js r186 also applies it to the Lambert floor and washes it out. The light intensities are
-in legacy light units and are written with the factor π that legacy mode applied.
+three.js r186 also applies it to the Lambert floor and washes it out. The room in it has dark walls
+between the light panels: gold that reflects only white looks like paint. The flat coin faces carry
+slightly domed normals for the same reason, as a flat mirror shows a single spot of the room.
+The map is rendered on the GPU, so it is rendered again when the browser restores a lost WebGL
+context: without it the coin comes back almost black.
 
 ## Settings are read field by field from localStorage
 

@@ -123,3 +123,42 @@ test('shows a fallback message when WebGL2 is unavailable', async ({ page }) => 
   await expect(page.locator('body')).not.toHaveAttribute('data-scene-ready');
   expect(errors).toEqual([]);
 });
+
+test('draws the coin as bright as before after the browser restores a lost WebGL context', async ({
+  page,
+}) => {
+  await page.goto('./');
+  await expect(page.locator('body')).toHaveAttribute('data-toss-state', 'idle', {
+    timeout: 15_000,
+  });
+  const scene = page.locator('#scene');
+  const brightness = async () => {
+    const png = (await scene.screenshot()).toString('base64');
+    return page.evaluate(async (data) => {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      const image = await createImageBitmap(new Blob([bytes]));
+      const ctx = new OffscreenCanvas(image.width, image.height).getContext('2d')!;
+      ctx.drawImage(image, 0, 0);
+      // The middle of the resting coin, a little below the center of the screen.
+      const at = [image.width * 0.35, image.height * 0.57, image.width * 0.3, image.height * 0.06];
+      const [x, y, w, h] = at.map(Math.round) as [number, number, number, number];
+      const { data: pixels } = ctx.getImageData(x, y, w, h);
+      let sum = 0;
+      for (let i = 0; i < pixels.length; i += 4) sum += pixels[i]! + pixels[i + 1]!;
+      return sum / (pixels.length / 4) / 510;
+    }, png);
+  };
+  const before = await brightness();
+  expect(before).toBeGreaterThan(0.5);
+
+  await scene.evaluate(async (canvas: HTMLCanvasElement) => {
+    const lose = canvas.getContext('webgl2')!.getExtension('WEBGL_lose_context')!;
+    const restored = new Promise((done) => canvas.addEventListener('webglcontextrestored', done));
+    lose.loseContext();
+    await new Promise((done) => setTimeout(done, 100));
+    lose.restoreContext();
+    await restored;
+  });
+  await page.waitForTimeout(500);
+  expect(await brightness()).toBeCloseTo(before, 1);
+});
